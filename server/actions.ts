@@ -5,12 +5,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { dueDate, todayInSA } from "../core/calendar";
 import { FIELDS, RULES, blankLearner, checkGroup, checkGroupInfo, fieldOf, qctoFileName, realDate, rowFor, type FieldKey, type Learner } from "../core/qcto";
+import { parseModules } from "../core/modules";
 import { DOCS, docType } from "../core/readiness";
 import { appUrlBase } from "./auth";
 import { PROVIDER_COOKIE, audit, getCtx, groupRoles, hash, myProviders, newToken, requireUser, type Ctx } from "./ctx";
 import { db, tenant, type Tx } from "./db";
 import { emailOn, sendEmail } from "./email";
 import { buildEnrolmentFile, findHeadings, loadBook } from "./excel";
+import { fillSample } from "./sample";
 import { MAX_FILE, saveFile, saveUpload } from "./files";
 
 export type Result = { error?: string; ok?: string; link?: string } | null;
@@ -44,7 +46,7 @@ export async function createProvider(_: Result, f: FormData): Promise<Result> {
     await tx.auditEvent.create({ data: { providerId: id, userId: user.id, who: user.name, action: "Created the provider" } });
   });
   await setProvider(id);
-  redirect("/settings");
+  redirect("/");
 }
 
 export async function switchProvider(f: FormData) {
@@ -55,9 +57,10 @@ export async function switchProvider(f: FormData) {
 
 export async function saveProvider(_: Result, f: FormData) {
   return asAdmin(async (ctx, tx) => {
-    const name = text(f, "name"), accreditationNumber = text(f, "number"), sdpCode = text(f, "sdp");
+    const name = text(f, "name"), accreditationNumber = text(f, "number"), sdpCode = text(f, "sdp"), attendanceTarget = Number(text(f, "target"));
     if (!name || !accreditationNumber) return { error: "The name and accreditation number can’t be empty." };
-    await tx.provider.update({ where: { id: ctx.providerId }, data: { name, accreditationNumber, sdpCode } });
+    if (!Number.isInteger(attendanceTarget) || attendanceTarget < 1 || attendanceTarget > 100) return { error: "The attendance target must be a whole number from 1 to 100." };
+    await tx.provider.update({ where: { id: ctx.providerId }, data: { name, accreditationNumber, sdpCode, attendanceTarget } });
     await audit(tx, ctx, "Changed the provider details");
     return { ok: "Saved." };
   });
@@ -112,6 +115,105 @@ export async function addModule(_: Result, f: FormData): Promise<Result> {
       return { ok: "Module added." };
     });
   } catch (e) { if (duplicate(e)) return { error: "This module code is already on the list." }; throw e; }
+}
+
+export async function addModules(_: Result, f: FormData): Promise<Result> {
+  const { good, bad } = parseModules(text(f, "list", 40000));
+  if (!good.length) return { error: "No modules were found. Put one on each line, with the code first: KM-01 Health and safety." };
+  if (good.length > 200) return { error: "Add up to 200 modules at a time." };
+  return asAdmin(async (ctx, tx) => {
+    const p = await tx.programme.findUnique({ where: { id: uid(f, "programmeId") }, include: { modules: { select: { code: true } } } });
+    if (!p) return GONE;
+    const have = new Set(p.modules.map((m) => m.code.toLowerCase())), fresh = good.filter((m) => !have.has(m.code.toLowerCase()));
+    await tx.module.createMany({ data: fresh.map((m) => ({ ...m, providerId: ctx.providerId, programmeId: p.id })), skipDuplicates: true });
+    if (fresh.length) await audit(tx, ctx, `Added ${fresh.length} modules to ${p.title}`);
+    return { ok: [`${fresh.length} added.`, good.length > fresh.length && `${good.length - fresh.length} were already on the list.`, bad.length && `These lines have no module code, so they were skipped: ${bad.slice(0, 3).map((b) => `“${b}”`).join(", ")}${bad.length > 3 ? ` and ${bad.length - 3} more` : ""}.`].filter(Boolean).join(" ") };
+  });
+}
+
+export async function editProgramme(_: Result, f: FormData): Promise<Result> {
+  const title = text(f, "title"), qualificationId = text(f, "code"), accreditedUntil = text(f, "until");
+  if (!title || !/^\d{3,9}$/.test(qualificationId)) return { error: "Add the title and the SAQA qualification ID, using digits only." };
+  if (accreditedUntil && !inRange(accreditedUntil)) return { error: "Check the accreditation end date." };
+  try {
+    return await asAdmin(async (ctx, tx) => {
+      const n = await tx.programme.updateMany({ where: { id: uid(f, "id") }, data: { title, qualificationId, accreditedUntil } });
+      if (!n.count) return GONE;
+      await audit(tx, ctx, `Changed qualification ${title}`);
+      return { ok: "Saved." };
+    });
+  } catch (e) { if (duplicate(e)) return { error: "This qualification ID is already on your list." }; throw e; }
+}
+
+export async function editModule(_: Result, f: FormData): Promise<Result> {
+  const code = text(f, "code", 40), title = text(f, "title");
+  if (!code || !title) return { error: "Add the module code and title." };
+  try {
+    return await asAdmin(async (ctx, tx) => {
+      const n = await tx.module.updateMany({ where: { id: uid(f, "id") }, data: { code, title, workplace: f.get("workplace") === "on" } });
+      if (!n.count) return GONE;
+      await audit(tx, ctx, `Changed module ${code}`);
+      return { ok: "Saved." };
+    });
+  } catch (e) { if (duplicate(e)) return { error: "This module code is already on the list." }; throw e; }
+}
+
+export async function editCampus(_: Result, f: FormData): Promise<Result> {
+  return asAdmin(async (ctx, tx) => {
+    const name = text(f, "name");
+    if (!name) return { error: "Give the campus a name." };
+    if (!(await tx.campus.updateMany({ where: { id: uid(f, "id") }, data: { name, address: text(f, "address") } })).count) return GONE;
+    await audit(tx, ctx, `Changed campus ${name}`);
+    return { ok: "Saved." };
+  });
+}
+
+// Setup items can be deleted only while nothing uses them. The database refuses the rest.
+export async function deleteItem(_: Result, f: FormData): Promise<Result> {
+  const kind = text(f, "kind"), id = uid(f, "id");
+  try {
+    return await asAdmin(async (ctx, tx) => {
+      let name = "";
+      if (kind === "module") name = (await tx.module.delete({ where: { id } })).title;
+      else if (kind === "campus") name = (await tx.campus.delete({ where: { id } })).name;
+      else if (kind === "programme") {
+        if (await tx.group.count({ where: { programmeId: id } })) return { error: "A group uses this qualification, so it can’t be deleted." };
+        await tx.module.deleteMany({ where: { programmeId: id } });
+        name = (await tx.programme.delete({ where: { id } })).title;
+      } else if (kind === "invite" && ctx.isOwner) name = `the invitation for ${(await tx.invite.delete({ where: { id } })).name}`;
+      else return NO;
+      await audit(tx, ctx, `Deleted ${kind === "invite" ? "" : `${kind === "programme" ? "qualification" : kind} `}${name}`);
+      return { ok: "Deleted." };
+    });
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    if (code === "P2003") return { error: "Records already use this, so it can’t be deleted." };
+    if (code === "P2025") return GONE;
+    throw e;
+  }
+}
+
+// ---- Sample academy ----
+export async function openSample(_: Result): Promise<Result> {
+  const user = await requireUser();
+  const id = await db.$transaction(async (tx) => {
+    const [s] = await tx.$queryRaw<{ provider: string; facilitator: string; assessor: string; moderator: string; fresh: boolean }[]>`SELECT * FROM create_sample_provider(${user.id}::uuid)`;
+    if (s.fresh) {
+      await tx.$executeRaw`SELECT set_config('app.provider_id', ${s.provider}, true)`;
+      await fillSample(tx, s.provider, { me: user.id, facilitator: s.facilitator, assessor: s.assessor, moderator: s.moderator });
+    }
+    return s.provider;
+  }, { timeout: 45000, maxWait: 10000 });
+  await setProvider(id);
+  redirect("/");
+}
+
+export async function deleteSample(_: Result): Promise<Result> {
+  const ctx = await getCtx();
+  if (!ctx.sample || !ctx.isOwner) return NO;
+  await db.$queryRaw`SELECT delete_sample_provider(${ctx.providerId}::uuid, ${ctx.user.id}::uuid)`;
+  (await cookies()).delete(PROVIDER_COOKIE);
+  redirect("/");
 }
 
 // ---- Staff ----

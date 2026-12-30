@@ -17,6 +17,7 @@ Compliance software for small QCTO-accredited training providers: enrolment file
 
 - `npm test` checks the QCTO rules, deadlines and spreadsheet reading.
 - `node tests/browser.mjs` walks through every workflow in Chrome. Use it only on a local copy with an empty test database.
+- `node tests/sample.mjs` opens the sample academy, checks every screen and deletes it. Local copy only.
 
 ## How providers are kept apart
 

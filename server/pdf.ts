@@ -4,12 +4,25 @@ import path from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { nice } from "../core/calendar";
+import type { Progress } from "../core/progress";
 import type { Check } from "../core/readiness";
 import type { Ctx } from "./ctx";
 import { readiness } from "./facts";
 
 const font = (n: string) => readFile(path.join(process.cwd(), "node_modules/dejavu-fonts-ttf/ttf", n));
 const INK = rgb(0.08, 0.21, 0.23), SOFT = rgb(0.32, 0.41, 0.42), RED = rgb(0.66, 0.16, 0.11), GREEN = rgb(0.11, 0.42, 0.27);
+
+async function newSheet(title: string) {
+  const doc = await PDFDocument.create();
+  doc.registerFontkit(fontkit); doc.setTitle(title);
+  return new Sheet(doc, await doc.embedFont(await font("DejaVuSans.ttf"), { subset: true }), await doc.embedFont(await font("DejaVuSans-Bold.ttf"), { subset: true }), title);
+}
+// Uses a built-in font, so it needs no font files.
+export async function tinyPdf(title: string, body: string) {
+  const doc = await PDFDocument.create(), p = doc.addPage([595, 842]);
+  p.drawText(title, { x: 50, y: 760, size: 20 }); p.drawText(body, { x: 50, y: 730, size: 11 });
+  return doc.save();
+}
 
 class Sheet {
   page!: PDFPage; y = 0;
@@ -42,6 +55,11 @@ class Sheet {
     };
     this.need(40); row(head, true); rows.forEach((r) => row(r, false)); this.y -= 8;
   }
+  finish() {
+    const pages = this.doc.getPages();
+    pages.forEach((p, i) => p.drawText(`${this.foot.slice(0, 80)}, page ${i + 1} of ${pages.length}`, { x: 50, y: 30, size: 8, font: this.regular, color: SOFT }));
+    return this.doc.save();
+  }
   checks(items: Check[]) { for (const c of items) { this.need(30); this.page.drawCircle({ x: 55, y: this.y - 6, size: 4, color: c.done ? GREEN : RED }); this.text(`${c.done ? "In place" : "Gap"}: ${c.name}`, { x: 68, width: 477, bold: true, gap: 0 }); this.text(c.note, { x: 68, width: 477, size: 9, color: SOFT }); } }
 }
 
@@ -56,11 +74,8 @@ export async function monitoringPdf(ctx: Ctx) {
     const people = new Map((await tx.user.findMany({ where: { id: { in: [...new Set(groups.flatMap((g) => [...g.staff.map((s) => s.userId), ...g.sessions.map((s) => s.facilitatorId)]))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
     return { r, groups, people };
   }, 45000);
-  const doc = await PDFDocument.create();
-  doc.registerFontkit(fontkit);
-  const s = new Sheet(doc, await doc.embedFont(await font("DejaVuSans.ttf"), { subset: true }), await doc.embedFont(await font("DejaVuSans-Bold.ttf"), { subset: true }), "");
+  const s = await newSheet(data.r.provider.name), doc = s.doc;
   const { r } = data, all = [...r.checks, ...r.groups.flatMap((g) => g.checks)];
-  doc.setTitle(`Monitoring file, ${r.provider.name}`);
   s.text(r.provider.name, { size: 20, bold: true });
   s.text(`Monitoring file, ${nice(r.today)}. Accreditation number ${r.provider.accreditationNumber}.`, { size: 11, color: SOFT });
   s.text(`${all.filter((c) => c.done).length} of ${all.length} items are in place.`, { size: 12, bold: true, gap: 10 });
@@ -87,7 +102,18 @@ export async function monitoringPdf(ctx: Ctx) {
       }
     }
   }
-  const pages = doc.getPages();
-  pages.forEach((p, i) => p.drawText(`${r.provider.name.slice(0, 60)}, page ${i + 1} of ${pages.length}`, { x: 50, y: 30, size: 8, font: s.regular, color: SOFT }));
-  return doc.save();
+  return s.finish();
+}
+
+// One page or two about one learner, for a sponsor, an employer or the learner.
+export function learnerPdf(d: { provider: string; learner: string; group: string; qualification: string; today: string; dates: string; progress: Progress; results: string[][]; logbook: string[][]; absences: string[] }) {
+  return newSheet(`Progress report, ${d.learner}`).then((s) => {
+    s.text(d.provider, { color: SOFT }); s.text(d.learner, { size: 20, bold: true }); s.text(`Progress report, ${nice(d.today)}. ${d.qualification}, ${d.group}. ${d.dates}`, { color: SOFT, gap: 10 });
+    const p = d.progress;
+    s.table(["Attendance", "Registers attended", "Modules competent", "Signed workplace hours"], [110, 125, 130, 130], [[p.attendance === null ? "None yet" : `${p.attendance}%`, `${p.attended} of ${p.registers}`, `${p.competent} of ${p.modules}`, String(p.hours)]]);
+    s.heading("Results"); if (d.results.length) s.table(["Module", "Result", "Attempt", "Assessed", "Moderation"], [190, 95, 50, 75, 85], d.results); else s.text("No results yet.");
+    s.heading("Workplace logbook"); if (d.logbook.length) s.table(["Date", "Task", "Hours", "Status"], [75, 270, 50, 100], d.logbook); else s.text("No entries yet.");
+    s.heading("Absences"); s.text(d.absences.length ? d.absences.map(nice).join(", ") : "None recorded.");
+    return s.finish();
+  });
 }

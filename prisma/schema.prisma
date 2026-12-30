@@ -113,6 +113,8 @@ model Provider {
   sdpCode             String            @default("")
   templateFileId      String?           @db.Uuid
   notNeeded           String[]          @default([])
+  attendanceTarget    Int               @default(80)
+  sample              Boolean           @default(false)
   createdAt           DateTime          @default(now())
   memberships         Membership[]
   invites             Invite[]

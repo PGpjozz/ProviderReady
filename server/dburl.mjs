@@ -8,5 +8,7 @@ export function appUrl(ownerUrl, secret) {
   const u = new URL(ownerUrl);
   u.username = "providerready_app";
   u.password = appPassword(secret);
+  // Says out loud what "require" already means in this driver: check the certificate fully.
+  if (u.searchParams.get("sslmode") === "require") u.searchParams.set("sslmode", "verify-full");
   return u.toString();
 }

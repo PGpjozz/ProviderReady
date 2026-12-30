@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Icon } from "@/components/icons";
 import { ActionForm } from "@/components/ui";
 import { count, fullName } from "@/components/view";
 import { nice, todayInSA } from "@/core/calendar";
@@ -10,7 +12,7 @@ const LABEL = { DRAFT: ["Not signed", "tag"], SENT_TO_MENTOR: ["With the mentor"
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { ctx, can, group: g } = await openGroup((await params).id), today = todayInSA(), mods = g.programme.modules.filter((m) => m.workplace);
   if (!can.register) notFound();
-  if (!mods.length) return <section className="card"><h2>No workplace modules</h2><p>In Settings, add a module and tick “Workplace module” to use the logbook.</p></section>;
+  if (!mods.length) return <section className="card"><div className="empty"><Icon name="file" size={34} /><h2>No workplace modules</h2><p>The logbook records workplace hours, which a mentor signs from a link. {ctx.isAdmin ? "Mark a module as a workplace module to use it." : "Ask the owner or administrator to add a workplace module."}</p>{ctx.isAdmin && <Link className="btn main" href="/settings?tab=programmes">Open modules</Link>}</div></section>;
   const rows = await ctx.run((tx) => tx.enrolment.findMany({ where: { groupId: g.id, withdrawn: "" }, orderBy: { createdAt: "asc" }, select: { id: true, learner: { select: { firstName: true, lastName: true } }, logbook: { orderBy: { date: "desc" }, include: { module: { select: { code: true } } } } } }));
   return <><section className="card"><h2>Add an entry</h2><ActionForm action={addLogbook} button="Add entry" reset><div className="fields">
       <label>Learner<select name="enrolmentId" required>{rows.map((r) => <option key={r.id} value={r.id}>{fullName(r.learner)}</option>)}</select></label><label>Module<select name="moduleId" required>{mods.map((m) => <option key={m.id} value={m.id}>{m.code} {m.title}</option>)}</select></label>

@@ -8,7 +8,7 @@ const headers = [
 const config: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: "4.4mb" } },
   serverExternalPackages: ["exceljs", "pg"],
-  outputFileTracingIncludes: { "/api/*": ["./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf", "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf"] },
+  outputFileTracingIncludes: { "/api/**/*": ["./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans.ttf", "./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf"] },
   headers: async () => [{ source: "/(.*)", headers }],
 };
 export default config;

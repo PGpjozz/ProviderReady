@@ -1,0 +1,1 @@
+export default function Loading() { return <div role="status" aria-label="Loading" className="wait"><i style={{ height: 34, width: "60%" }} /><i style={{ height: 150 }} /><i style={{ height: 220 }} /></div>; }

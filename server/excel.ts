@@ -1,5 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
+import type { Progress } from "../core/progress";
 import { EXTRA_COLUMNS, FIELDS, colNumber } from "../core/qcto";
 
 const COLUMNS: [string, string][] = [...Object.entries(EXTRA_COLUMNS), ...FIELDS.map((f): [string, string] => [f.column, f.label])].sort((a, b) => colNumber(a[0]) - colNumber(b[0]));
@@ -54,4 +55,16 @@ export async function buildEnrolmentFile(rows: Record<string, string>[], templat
     if ((v ?? "") !== (row[col] || "")) throw new Error(`Cell ${col}${first + i} did not save correctly`);
   }));
   return out;
+}
+
+// Progress of a whole group: one sheet with totals and one with every register.
+export async function progressBook(name: string, rows: { name: string; p: Progress; marks: Map<string, string> }[], sessions: { id: string; date: string; module: string }[]) {
+  const book = new ExcelJS.Workbook(), a = book.addWorksheet("Progress"), b = book.addWorksheet("Attendance");
+  a.addRow(["Learner", "Attendance %", "Registers attended", "Registers", "Modules competent", "Modules", "Signed workplace hours", "Needs attention"]);
+  rows.forEach((r) => a.addRow([r.name, r.p.attendance, r.p.attended, r.p.registers, r.p.competent, r.p.modules, r.p.hours, r.p.risks.join(". ")]));
+  b.addRow(["Learner", ...sessions.map((s) => `${s.date} ${s.module}`)]);
+  rows.forEach((r) => b.addRow([r.name, ...sessions.map((s) => r.marks.get(s.id) ?? "")]));
+  for (const s of [a, b]) { s.getRow(1).font = { bold: true }; s.getRow(1).alignment = { wrapText: true, vertical: "top" }; s.columns.forEach((c, i) => { c.width = i ? 16 : 28; }); s.views = [{ state: "frozen", xSplit: 1, ySplit: 1 }]; }
+  a.getColumn(8).width = 60; book.title = name;
+  return new Uint8Array(await book.xlsx.writeBuffer());
 }

@@ -1,4 +1,5 @@
 import { ActionForm } from "@/components/ui";
+import { OpenSample } from "@/components/sample";
 import { SignOut } from "@/components/auth";
 import { createProvider } from "@/server/actions";
 import { requireUser } from "@/server/ctx";
@@ -12,5 +13,5 @@ export default async function Page() {
       <label>Accreditation number<input name="number" required maxLength={100} /></label>
       <label>SDP code, if you have it<input name="sdp" maxLength={50} /></label>
       <label>Main campus name<input name="campus" required defaultValue="Main campus" /></label>
-    </ActionForm></section></div></main></>;
+    </ActionForm></section><section className="card"><h2>Only looking around?</h2><p>Open a practice academy with made-up learners, registers and results. You can add your own provider later.</p><div><OpenSample /></div></section></div></main></>;
 }

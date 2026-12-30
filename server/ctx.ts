@@ -23,6 +23,7 @@ export type Ctx = {
   providerId: string;
   providerName: string;
   providers: { id: string; name: string }[];
+  sample: boolean; // The made-up academy, not a real provider
   roles: Role[];
   isOwner: boolean;
   isAdmin: boolean; // Owner or administrator
@@ -36,9 +37,12 @@ export const getCtx = cache(async (): Promise<Ctx> => {
   if (!providers.length) redirect("/setup");
   const wanted = (await cookies()).get(PROVIDER_COOKIE)?.value;
   const p = providers.find((x) => x.id === wanted) ?? providers[0];
-  const roles = await tenant(p.id, async (tx) => (await tx.membership.findMany({ where: { userId: user.id, providerId: p.id }, select: { role: true } })).map((m) => m.role));
+  const { roles, sample } = await tenant(p.id, async (tx) => ({
+    roles: (await tx.membership.findMany({ where: { userId: user.id, providerId: p.id }, select: { role: true } })).map((m) => m.role),
+    sample: (await tx.provider.findUniqueOrThrow({ where: { id: p.id }, select: { sample: true } })).sample,
+  }));
   const isOwner = roles.includes("OWNER");
-  return { user, providerId: p.id, providerName: p.name, providers, roles, isOwner, isAdmin: isOwner || roles.includes("ADMIN"), run: (fn, t) => tenant(p.id, fn, t) };
+  return { user, providerId: p.id, providerName: p.name, providers, sample, roles, isOwner, isAdmin: isOwner || roles.includes("ADMIN"), run: (fn, t) => tenant(p.id, fn, t) };
 });
 
 export async function adminCtx() {

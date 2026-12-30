@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { nice, workingDaysFrom, workingDaysLeft } from "@/core/calendar";
 import type { Check } from "@/core/readiness";
 export const count = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
@@ -22,5 +23,5 @@ export function DayStrip({ start, today }: { start: string; today: string }) {
   </div>;
 }
 export function Checks({ items }: { items: Check[] }) {
-  return <ul className="list">{items.map((c) => <li key={c.name} className="item"><span className={c.done ? "dot on" : "dot"} role="img" aria-label={c.done ? "Done" : "Missing"} /><div><a href={c.link}>{c.name}</a><p className="small soft">{c.note}</p></div></li>)}</ul>;
+  return <ul className="list">{items.map((c) => <li key={c.name} className="item"><span className={c.done ? "dot on" : "dot"} role="img" aria-label={c.done ? "Done" : "Missing"} /><div><Link href={c.link}>{c.name}</Link><p className="small soft">{c.note}</p></div></li>)}</ul>;
 }

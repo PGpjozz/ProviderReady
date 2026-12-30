@@ -15,7 +15,7 @@ async function shrink(file: File) {
   return blob ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
 }
 
-export function ActionForm({ action, button, busy = "Saving", children, className = "form", confirm, plain, reset }: { action: Action; button: string; busy?: string; children?: ReactNode; className?: string; confirm?: string; plain?: boolean; reset?: boolean }) {
+export function ActionForm({ action, button, busy = "Saving", children, className = "form", confirm, plain, second, reset }: { action: Action; button: string; busy?: string; children?: ReactNode; className?: string; confirm?: string; plain?: boolean; second?: boolean; reset?: boolean }) {
   const form = useRef<HTMLFormElement>(null);
   const [state, run, pending] = useActionState<Result, FormData>(async (prev, f) => {
     try {
@@ -39,7 +39,7 @@ export function ActionForm({ action, button, busy = "Saving", children, classNam
   }}>
     {children}
     {asking && <p className="warn">{confirm}</p>}
-    <button className={plain && !asking ? "linkbtn" : asking ? "btn" : "btn main"} disabled={pending}>{pending ? busy : asking ? `Yes, ${button.toLowerCase()}` : button}</button>
+    <button className={plain && !asking ? "linkbtn" : asking || second ? "btn" : "btn main"} disabled={pending}>{pending ? busy : asking ? `Yes, ${button.toLowerCase()}` : button}</button>
     {state?.error && <p className="err" role="alert">{state.error}</p>}
     {state?.ok && <p className="ok" role="status">{state.ok}</p>}
     {state?.link && <ShareLink link={state.link} />}
@@ -76,4 +76,10 @@ export function MentorForm({ action, token }: { action: Action; token: string })
     <div className="seg" role="group" aria-label="Your decision"><button type="button" aria-pressed={!back} onClick={() => setBack(false)}>I agree</button><button type="button" aria-pressed={back} onClick={() => setBack(true)}>Something is wrong</button></div>
     {back ? <label>What must change?<textarea name="note" required maxLength={500} /></label> : <div><p><b>Sign with your finger</b></p><SignaturePad onChange={setSignature} /></div>}
   </ActionForm>;
+}
+
+// Starts open or closed, then only the person changes it. Saving inside it must not close it.
+export function Fold({ title, start, children }: { title: string; start: boolean; children: ReactNode }) {
+  const [open] = useState(start);
+  return <details open={open}><summary>{title}</summary>{children}</details>;
 }

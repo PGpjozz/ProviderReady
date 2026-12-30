@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { convert, guessColumns, parseCsv, type Cell } from "@/core/import";
 import { FIELDS, blankLearner, checkGroup, type FieldKey } from "@/core/qcto";
 import { importLearners, type Result } from "@/server/actions";
@@ -30,11 +31,14 @@ export function ImportForm({ groupId, today }: { groupId: string; today: string 
       setRows(all.slice(best[1])); setMap(guessColumns(all[best[1]].map((c) => c.text)));
     } catch { setMsg({ error: "This file could not be read. Save it as .xlsx or .csv and try again." }); }
   };
+  // On a slow phone a file can be chosen before the page is ready to notice.
+  const picked = useRef<HTMLInputElement>(null), once = useRef(false);
+  useEffect(() => { if (!once.current) { once.current = true; if (picked.current?.files?.[0]) open(picked.current.files[0]); } });
   const people = rows.slice(1).map((r, i) => { const p = { ...blankLearner(), id: String(i) }; map.forEach((k, c) => { if (k && r[c]) p[k] = convert(k, r[c]); }); if (!p.altType) p.altType = "533"; return p; }).filter((p) => p.firstName || p.lastName);
   const issues = checkGroup(people, today).filter((i) => i.blocks), clean = people.filter((p) => !issues.some((i) => i.learnerId === p.id)).length;
   const save = async () => { setBusy(true); try { const r = await importLearners(groupId, people.map(({ id: _, ...p }) => p)); setMsg(r); if (r?.ok) setRows([]); } catch { setMsg({ error: "That didn’t save. Check your connection and try again." }); } setBusy(false); };
-  return <><section className="card"><a href={`/groups/${groupId}`}>Back to learners</a><h2>Import learners</h2><p>Use your own Excel or CSV file with one learner per row. The first row must be headings.</p>
-      <label>Spreadsheet<input type="file" accept=".xlsx,.csv" onChange={(e) => open(e.target.files?.[0])} /></label>{msg?.error && <p className="err" role="alert">{msg.error}</p>}{msg?.ok && <p className="ok" role="status">{msg.ok} <a href={`/groups/${groupId}`}>See the learners</a></p>}</section>
+  return <><section className="card"><Link href={`/groups/${groupId}`}>Back to learners</Link><h2>Import learners</h2><p>Use your own Excel or CSV file with one learner per row. The first row must be headings.</p>
+      <label>Spreadsheet<input ref={picked} type="file" accept=".xlsx,.csv" onChange={(e) => open(e.target.files?.[0])} /></label>{msg?.error && <p className="err" role="alert">{msg.error}</p>}{msg?.ok && <p className="ok" role="status">{msg.ok} <Link href={`/groups/${groupId}`}>See the learners</Link></p>}</section>
     {rows.length > 0 && <><section className="card"><h2>Match your columns</h2><div className="fields">{rows[0].map((h, i) => <label key={i}>{h.text || `Column ${i + 1}`}<span className="small soft">{rows[1]?.[i]?.text.slice(0, 40) || "Empty"}</span><select value={map[i]} onChange={(e) => setMap(map.map((m, j) => (j === i ? (e.target.value as FieldKey | "") : m === e.target.value ? "" : m)))}><option value="">Don’t import</option>{FIELDS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}</select></label>)}</div></section>
       <section className="card"><h2>{people.length} learners found</h2><p>{clean} have no problems. {people.length - clean > 0 && `${people.length - clean} need fixing. You can import them now and fix them in the app.`}</p>
         <ul className="list">{people.filter((p) => issues.some((i) => i.learnerId === p.id)).slice(0, 20).map((p) => <li key={p.id}><b>{p.firstName} {p.lastName}</b><p className="small soft">{issues.filter((i) => i.learnerId === p.id).slice(0, 4).map((i) => i.message).join(" ")}</p></li>)}</ul>

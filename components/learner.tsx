@@ -12,15 +12,24 @@ function Input({ k, value, onChange, issue, name }: { k: FieldKey; value: string
     {issue && <span className={issue.blocks ? "err" : "warn"}>{issue.message}</span>}</label>;
 }
 
+const PARTS: [string, FieldKey[]][] = [
+  ["Name and ID", ["title", "firstName", "middleName", "lastName", "nationalId", "altId", "altType", "birthDate", "gender"]],
+  ["Contact", ["cell", "phone", "email"]],
+  ["Home address", ["address1", "address2", "address3", "postalCode", "province", "areaCode"]],
+  ["Postal address, only if different", ["post1", "post2", "post3", "postCode"]],
+  ["About the learner", ["equity", "nationality", "language", "resident", "immigrant", "socio", "disability", "rating"]],
+  ["POPIA consent", ["popi", "popiDate"]],
+];
+
 // `hidden` holds the last digits of ID numbers that were not sent to this page.
 export function LearnerForm({ learner, groupId, learnerId, today, hidden }: { learner: Omit<Learner, "id">; groupId: string; learnerId?: string; today: string; hidden?: { nationalId: string; altId: string; showLink: string } }) {
   const [d, setD] = useState(learner);
   const issues = learnerId ? checkLearner({ ...d, id: "x" }, today).filter((i) => !hidden || !["nationalId", "altId", "altType", "gender", "birthDate"].includes(i.field)) : [];
   return <ActionForm action={saveLearner} button="Save learner">
     <input type="hidden" name="groupId" value={groupId} />{learnerId && <input type="hidden" name="learnerId" value={learnerId} />}
-    <div className="fields">{FIELDS.map(({ key, label }) => hidden && (key === "nationalId" || key === "altId")
+    {PARTS.map(([title, keys]) => <fieldset key={title}><legend>{title}</legend><div className="fields">{FIELDS.filter((f) => keys.includes(f.key)).map(({ key, label }) => hidden && (key === "nationalId" || key === "altId")
       ? <div key={key}><b className="small">{label}</b><p>{hidden[key] ? `Ends in ${hidden[key]}` : "Not filled in"}</p><a href={hidden.showLink}>Show or change</a></div>
-      : <Input key={key} k={key} name={key} value={d[key]} onChange={(v) => setD({ ...d, [key]: v })} issue={issues.find((i) => i.field === key)} />)}</div>
+      : <Input key={key} k={key} name={key} value={d[key]} onChange={(v) => setD({ ...d, [key]: v })} issue={issues.find((i) => i.field === key)} />)}</div></fieldset>)}
   </ActionForm>;
 }
 
