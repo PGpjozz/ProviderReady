@@ -1,0 +1,466 @@
+// Every tenant table carries providerId and is protected by row-level security (see the security migration).
+// Calendar dates are stored as "YYYY-MM-DD" text, checked by the database, so time zones cannot shift them.
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "client"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_OWNER_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  FACILITATOR
+  ASSESSOR
+  MODERATOR
+}
+
+enum SubmissionStatus {
+  READY
+  SENT
+  ACCEPTED
+  REJECTED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+}
+
+enum ResultOutcome {
+  COMPETENT
+  NOT_YET_COMPETENT
+}
+
+enum LogbookStatus {
+  DRAFT
+  SENT_TO_MENTOR
+  SIGNED
+  RETURNED
+}
+
+// ---- Sign-in (used by Better Auth) ----
+model User {
+  id            String       @id @default(uuid()) @db.Uuid
+  email         String       @unique
+  name          String
+  emailVerified Boolean      @default(false)
+  image         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @default(now()) @updatedAt
+  memberships   Membership[]
+  sessions      Session[]
+  accounts      Account[]
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  token     String   @unique
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model Account {
+  id                    String    @id @default(uuid()) @db.Uuid
+  accountId             String
+  providerId            String
+  userId                String    @db.Uuid
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @default(now()) @updatedAt
+}
+
+model Verification {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@index([identifier])
+}
+
+model RateLimit {
+  id          String @id @default(uuid()) @db.Uuid
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+}
+
+// ---- Tenant ----
+model Provider {
+  id                  String            @id @default(uuid()) @db.Uuid
+  name                String
+  accreditationNumber String
+  sdpCode             String            @default("")
+  templateFileId      String?           @db.Uuid
+  notNeeded           String[]          @default([])
+  createdAt           DateTime          @default(now())
+  memberships         Membership[]
+  invites             Invite[]
+  campuses            Campus[]
+  programmes          Programme[]
+  modules             Module[]
+  groups              Group[]
+  groupStaff          GroupStaff[]
+  learners            Learner[]
+  enrolments          Enrolment[]
+  submissions         Submission[]
+  sessions            RegisterSession[]
+  marks               AttendanceMark[]
+  results             ModuleResult[]
+  logbook             LogbookEntry[]
+  files               StoredFile[]
+  evidence            Evidence[]
+  reminders           Reminder[]
+  auditEvents         AuditEvent[]
+}
+
+model Membership {
+  id         String   @id @default(uuid()) @db.Uuid
+  providerId String   @db.Uuid
+  provider   Provider @relation(fields: [providerId], references: [id])
+  userId     String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id])
+  role       Role
+  createdAt  DateTime @default(now())
+
+  @@unique([providerId, userId, role])
+  @@index([userId])
+}
+
+model Invite {
+  id         String    @id @default(uuid()) @db.Uuid
+  providerId String    @db.Uuid
+  provider   Provider  @relation(fields: [providerId], references: [id])
+  name       String
+  role       Role
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model Campus {
+  id         String   @id @default(uuid()) @db.Uuid
+  providerId String   @db.Uuid
+  provider   Provider @relation(fields: [providerId], references: [id])
+  name       String
+  address    String   @default("")
+  createdAt  DateTime @default(now())
+  groups     Group[]
+
+  @@unique([providerId, id])
+}
+
+model Programme {
+  id              String   @id @default(uuid()) @db.Uuid
+  providerId      String   @db.Uuid
+  provider        Provider @relation(fields: [providerId], references: [id])
+  qualificationId String
+  title           String
+  accreditedUntil String   @default("")
+  createdAt       DateTime @default(now())
+  modules         Module[]
+  groups          Group[]
+
+  @@unique([providerId, qualificationId])
+  @@unique([providerId, id])
+}
+
+model Module {
+  id          String            @id @default(uuid()) @db.Uuid
+  providerId  String            @db.Uuid
+  provider    Provider          @relation(fields: [providerId], references: [id])
+  programmeId String            @db.Uuid
+  programme   Programme         @relation(fields: [providerId, programmeId], references: [providerId, id])
+  code        String
+  title       String
+  workplace   Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+  sessions    RegisterSession[]
+  results     ModuleResult[]
+  logbook     LogbookEntry[]
+
+  @@unique([programmeId, code])
+  @@unique([providerId, id])
+}
+
+model Group {
+  id          String            @id @default(uuid()) @db.Uuid
+  providerId  String            @db.Uuid
+  provider    Provider          @relation(fields: [providerId], references: [id])
+  programmeId String            @db.Uuid
+  programme   Programme         @relation(fields: [providerId, programmeId], references: [providerId, id])
+  campusId    String            @db.Uuid
+  campus      Campus            @relation(fields: [providerId, campusId], references: [providerId, id])
+  name        String
+  startDate   String
+  endDate     String
+  dueDate     String
+  closed      Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+  staff       GroupStaff[]
+  enrolments  Enrolment[]
+  submissions Submission[]
+  sessions    RegisterSession[]
+  evidence    Evidence[]
+  reminders   Reminder[]
+
+  @@unique([providerId, id])
+}
+
+model GroupStaff {
+  id         String   @id @default(uuid()) @db.Uuid
+  providerId String   @db.Uuid
+  provider   Provider @relation(fields: [providerId], references: [id])
+  groupId    String   @db.Uuid
+  group      Group    @relation(fields: [providerId, groupId], references: [providerId, id])
+  userId     String   @db.Uuid
+  role       Role
+
+  @@unique([groupId, userId, role])
+}
+
+model Learner {
+  id          String      @id @default(uuid()) @db.Uuid
+  providerId  String      @db.Uuid
+  provider    Provider    @relation(fields: [providerId], references: [id])
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @default(now()) @updatedAt
+  firstName   String      @default("")
+  middleName  String      @default("")
+  lastName    String      @default("")
+  title       String      @default("")
+  nationalId  String      @default("")
+  altId       String      @default("")
+  altType     String      @default("533")
+  birthDate   String      @default("")
+  gender      String      @default("")
+  equity      String      @default("")
+  nationality String      @default("")
+  language    String      @default("")
+  resident    String      @default("")
+  socio       String      @default("")
+  disability  String      @default("")
+  rating      String      @default("")
+  immigrant   String      @default("")
+  address1    String      @default("")
+  address2    String      @default("")
+  address3    String      @default("")
+  postalCode  String      @default("")
+  post1       String      @default("")
+  post2       String      @default("")
+  post3       String      @default("")
+  postCode    String      @default("")
+  province    String      @default("")
+  areaCode    String      @default("")
+  phone       String      @default("")
+  cell        String      @default("")
+  email       String      @default("")
+  popi        String      @default("")
+  popiDate    String      @default("")
+  enrolments  Enrolment[]
+  evidence    Evidence[]
+
+  @@unique([providerId, id])
+  @@index([providerId, nationalId])
+}
+
+model Enrolment {
+  id         String           @id @default(uuid()) @db.Uuid
+  providerId String           @db.Uuid
+  provider   Provider         @relation(fields: [providerId], references: [id])
+  learnerId  String           @db.Uuid
+  learner    Learner          @relation(fields: [providerId, learnerId], references: [providerId, id])
+  groupId    String           @db.Uuid
+  group      Group            @relation(fields: [providerId, groupId], references: [providerId, id])
+  withdrawn  String           @default("")
+  createdAt  DateTime         @default(now())
+  marks      AttendanceMark[]
+  results    ModuleResult[]
+  logbook    LogbookEntry[]
+
+  @@unique([learnerId, groupId])
+  @@unique([providerId, id])
+  @@unique([providerId, groupId, id])
+}
+
+model Submission {
+  id             String           @id @default(uuid()) @db.Uuid
+  providerId     String           @db.Uuid
+  provider       Provider         @relation(fields: [providerId], references: [id])
+  groupId        String           @db.Uuid
+  group          Group            @relation(fields: [providerId, groupId], references: [providerId, id])
+  version        Int
+  status         SubmissionStatus @default(READY)
+  ruleSetVersion String
+  usedTemplate   Boolean
+  learnerCount   Int
+  snapshot       Json
+  fileId         String           @db.Uuid
+  file           StoredFile       @relation(fields: [providerId, fileId], references: [providerId, id])
+  sentOn         String           @default("")
+  repliedOn      String           @default("")
+  replyNote      String           @default("")
+  createdAt      DateTime         @default(now())
+
+  @@unique([groupId, version])
+}
+
+model RegisterSession {
+  id            String           @id @default(uuid()) @db.Uuid
+  providerId    String           @db.Uuid
+  provider      Provider         @relation(fields: [providerId], references: [id])
+  groupId       String           @db.Uuid
+  group         Group            @relation(fields: [providerId, groupId], references: [providerId, id])
+  moduleId      String           @db.Uuid
+  module        Module           @relation(fields: [providerId, moduleId], references: [providerId, id])
+  date          String
+  startTime     String
+  facilitatorId String           @db.Uuid
+  clientId      String           @db.Uuid
+  createdAt     DateTime         @default(now())
+  marks         AttendanceMark[]
+
+  @@unique([providerId, clientId])
+  @@unique([providerId, id])
+  @@unique([groupId, moduleId, date, startTime])
+}
+
+model AttendanceMark {
+  id          String           @id @default(uuid()) @db.Uuid
+  providerId  String           @db.Uuid
+  provider    Provider         @relation(fields: [providerId], references: [id])
+  sessionId   String           @db.Uuid
+  session     RegisterSession  @relation(fields: [providerId, sessionId], references: [providerId, id])
+  enrolmentId String           @db.Uuid
+  enrolment   Enrolment        @relation(fields: [providerId, enrolmentId], references: [providerId, id])
+  status      AttendanceStatus
+  signature   String           @default("")
+
+  @@unique([sessionId, enrolmentId])
+}
+
+model ModuleResult {
+  id             String        @id @default(uuid()) @db.Uuid
+  providerId     String        @db.Uuid
+  provider       Provider      @relation(fields: [providerId], references: [id])
+  enrolmentId    String        @db.Uuid
+  enrolment      Enrolment     @relation(fields: [providerId, enrolmentId], references: [providerId, id])
+  moduleId       String        @db.Uuid
+  module         Module        @relation(fields: [providerId, moduleId], references: [providerId, id])
+  attempt        Int
+  outcome        ResultOutcome
+  assessedOn     String
+  assessorId     String        @db.Uuid
+  moderatorId    String?       @db.Uuid
+  moderatedOn    String        @default("")
+  moderationNote String        @default("")
+  upheld         Boolean?
+  createdAt      DateTime      @default(now())
+
+  @@unique([enrolmentId, moduleId, attempt])
+}
+
+model LogbookEntry {
+  id             String        @id @default(uuid()) @db.Uuid
+  providerId     String        @db.Uuid
+  provider       Provider      @relation(fields: [providerId], references: [id])
+  enrolmentId    String        @db.Uuid
+  enrolment      Enrolment     @relation(fields: [providerId, enrolmentId], references: [providerId, id])
+  moduleId       String        @db.Uuid
+  module         Module        @relation(fields: [providerId, moduleId], references: [providerId, id])
+  date           String
+  task           String
+  hours          Decimal       @db.Decimal(4, 2)
+  photoId        String?       @db.Uuid
+  status         LogbookStatus @default(DRAFT)
+  mentorName     String        @default("")
+  tokenHash      String?
+  tokenExpiresAt DateTime?
+  signature      String        @default("")
+  signedAt       DateTime?
+  returnNote     String        @default("")
+  createdAt      DateTime      @default(now())
+
+  @@index([tokenHash])
+}
+
+model StoredFile {
+  id          String       @id @default(uuid()) @db.Uuid
+  providerId  String       @db.Uuid
+  provider    Provider     @relation(fields: [providerId], references: [id])
+  name        String
+  mime        String
+  size        Int
+  sha256      String
+  data        Bytes
+  createdAt   DateTime     @default(now())
+  submissions Submission[]
+  evidence    Evidence[]
+
+  @@unique([providerId, id])
+}
+
+model Evidence {
+  id           String     @id @default(uuid()) @db.Uuid
+  providerId   String     @db.Uuid
+  provider     Provider   @relation(fields: [providerId], references: [id])
+  type         String
+  groupId      String?    @db.Uuid
+  group        Group?     @relation(fields: [providerId, groupId], references: [providerId, id], onDelete: Restrict, onUpdate: NoAction)
+  learnerId    String?    @db.Uuid
+  learner      Learner?   @relation(fields: [providerId, learnerId], references: [providerId, id], onDelete: Restrict, onUpdate: NoAction)
+  fileId       String     @db.Uuid
+  file         StoredFile @relation(fields: [providerId, fileId], references: [providerId, id])
+  expiresOn    String     @default("")
+  uploadedById String     @db.Uuid
+  removed      Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+
+  @@index([providerId, type])
+}
+
+model Reminder {
+  id         String   @id @default(uuid()) @db.Uuid
+  providerId String   @db.Uuid
+  provider   Provider @relation(fields: [providerId], references: [id])
+  groupId    String   @db.Uuid
+  group      Group    @relation(fields: [providerId, groupId], references: [providerId, id])
+  kind       String
+  sentAt     DateTime @default(now())
+
+  @@unique([groupId, kind])
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  providerId String   @db.Uuid
+  provider   Provider @relation(fields: [providerId], references: [id])
+  userId     String?  @db.Uuid
+  who        String
+  action     String
+  entityId   String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([providerId, createdAt])
+}

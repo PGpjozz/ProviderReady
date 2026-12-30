@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { convert, guessColumns, parseCsv, toDate } from "../core/import.ts";
+const t = (text: string, number = false) => ({ text, number });
+test("columns are matched once each", () => assert.deepEqual(guessColumns(["Name", "Surname", "ID No.", "Shoe size", "Name"]), ["firstName", "lastName", "nationalId", "", ""]));
+test("dates are read day first", () => { assert.equal(toDate("03/04/2005"), "2005-04-03"); assert.equal(toDate("20050403"), "2005-04-03"); assert.equal(toDate("31/02/2005"), "31/02/2005"); });
+test("leading zeros come back only for number cells", () => { assert.equal(convert("postalCode", t("157", true)), "0157"); assert.equal(convert("postalCode", t("157")), "157"); assert.equal(convert("cell", t("821234567", true)), "0821234567"); });
+test("an ID number is padded only when the check digit agrees", () => { assert.equal(convert("nationalId", t("501010012083", true)), "0501010012083"); assert.equal(convert("nationalId", t("501010012084", true)), "501010012084"); });
+test("labels become QCTO codes, unknown words stay visible", () => { assert.equal(convert("province", t("KZN")), "5"); assert.equal(convert("equity", t("African")), "BA"); assert.equal(convert("gender", t("Unsure")), "Unsure"); });
+test("CSV with semicolons and quotes", () => assert.deepEqual(parseCsv('a;b\r\n"x;1";"say ""hi"""\r\n'), [["a", "b"], ["x;1", 'say "hi"']]));
