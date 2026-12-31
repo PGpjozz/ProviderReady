@@ -1,10 +1,10 @@
 import { todayInSA } from "@/core/calendar";
-import { audit, getCtx, getUser, staffNames } from "@/server/ctx";
+import { audit, getUser, loadCtx, staffNames } from "@/server/ctx";
 import { zipPath, zipResponse } from "@/server/zip";
 export const maxDuration = 120;
 export async function GET() {
   if (!(await getUser())) return new Response("Sign in first", { status: 401 });
-  const ctx = await getCtx();
+  const ctx = await loadCtx();
   if (!ctx.isOwner) return new Response("Not found", { status: 404 });
   const { tables, files } = await ctx.run(async (tx) => {
     await audit(tx, ctx, "Downloaded all provider data");

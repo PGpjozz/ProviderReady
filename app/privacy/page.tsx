@@ -17,9 +17,9 @@ export default function Page() {
     <h2>Where it is stored</h2>
     <p>The app runs on Vercel and its database is with Neon, both in Frankfurt, Germany. That means the information leaves South Africa. Germany applies the European Union’s data protection law.{emailOn() && " Emails are sent through Resend, a company in the United States, which receives the recipient’s address and the text of the message."}</p>
     <h2>Who can see it</h2>
-    <p>Staff of the provider, according to the role the owner gave them. A mentor sees only the entries behind the link sent to them. Pjozz Technologies looks at records only to fix a problem or when the law requires it. The provider sends files to the QCTO itself.</p>
+    <p>Staff of the provider, according to the role the owner gave them. A mentor sees only the entries behind the link sent to them. Pjozz Technologies looks at records only to fix a problem or when the law requires it. It does see each provider’s owners, and how many learners, groups and staff the provider has. The provider sends files to the QCTO itself.</p>
     <h2>How long it is kept</h2>
-    <p>Until the provider deletes it. An owner can download everything, or delete the provider and all its records, in Settings. Database backups can hold deleted records for up to 7 more days.</p>
+    <p>Until the provider deletes it. An owner can download everything, or delete the provider and all its records, in Settings. After that we keep only the provider’s name and its payment records for our own accounts. Database backups can hold deleted records for up to 7 more days.</p>
     <h2>How it is protected</h2>
     <p>Connections are encrypted. The database keeps each provider’s records apart. Staff can turn on two-step sign-in. If there is a security breach, we tell the affected provider as soon as we have reasonable grounds to believe it happened, so that it can inform the Information Regulator and the people affected.</p>
     <h2>Your rights</h2>

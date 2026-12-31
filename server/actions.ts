@@ -9,7 +9,7 @@ import { parseModules } from "../core/modules";
 import { DOCS, docType } from "../core/readiness";
 import { TERMS_VERSION } from "../core/terms";
 import { appUrlBase, auth } from "./auth";
-import { PROVIDER_COOKIE, audit, getCtx, getUser, groupRoles, hash, myProviders, newToken, requireUser, type Ctx } from "./ctx";
+import { PROVIDER_COOKIE, audit, getCtx, getUser, groupRoles, hash, loadCtx, myProviders, newToken, requireUser, type Ctx } from "./ctx";
 import { db, tenant, type Tx } from "./db";
 import { emailOn, sendEmail } from "./email";
 import { buildEnrolmentFile, findHeadings, loadBook } from "./excel";
@@ -225,7 +225,7 @@ async function passwordOk(f: FormData) {
 }
 
 export async function deleteProvider(_: Result, f: FormData): Promise<Result> {
-  const ctx = await getCtx();
+  const ctx = await loadCtx();
   if (ctx.sample || !ctx.isOwner) return NO;
   if (text(f, "name") !== ctx.providerName) return { error: "The name does not match. Type it exactly as shown." };
   if (!(await passwordOk(f))) return { error: "The password is not correct." };

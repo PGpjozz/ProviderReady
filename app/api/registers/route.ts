@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { todayInSA } from "@/core/calendar";
 import { realDate } from "@/core/qcto";
-import { audit, getCtx, getUser, groupRoles } from "@/server/ctx";
+import { audit, getUser, groupRoles, loadCtx, myProviders } from "@/server/ctx";
 
 const Body = z.object({
   providerId: z.uuid(), clientId: z.uuid(), groupId: z.uuid(), moduleId: z.uuid(), date: z.string().refine(realDate), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
@@ -11,10 +11,13 @@ const no = (status: number, error: string) => Response.json({ error }, { status 
 
 export async function POST(req: Request) {
   if (!req.headers.get("content-type")?.startsWith("application/json")) return no(415, "Send JSON.");
-  if (!(await getUser())) return no(401, "Sign in again.");
+  const user = await getUser();
+  if (!user) return no(401, "Sign in again.");
+  if (!user.agreed || !(await myProviders(user.id)).length) return no(403, "Open ProviderReady to finish signing in.");
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) { console.error("Register refused", parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.code}`)); return no(400, "This register is not complete."); }
-  const b = parsed.data, ctx = await getCtx();
+  const b = parsed.data, ctx = await loadCtx();
+  if (ctx.paused) return no(403, "Access for this provider is paused.");
   if (ctx.providerId !== b.providerId) return no(409, "Switch to the provider this register belongs to.");
   if (b.marks.some((m) => m.status !== "ABSENT" && !m.signature)) return no(400, "Every learner who attended must sign.");
   if (new Set(b.marks.map((m) => m.enrolmentId)).size !== b.marks.length) return no(400, "A learner is listed twice.");

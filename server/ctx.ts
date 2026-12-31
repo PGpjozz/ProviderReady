@@ -28,6 +28,8 @@ export type Ctx = {
   providerId: string;
   providerName: string;
   providers: { id: string; name: string }[];
+  paused: boolean; // Stopped by the people who run ProviderReady
+  trialEnds: string | null;
   sample: boolean; // The made-up academy, not a real provider
   roles: Role[];
   isOwner: boolean;
@@ -36,19 +38,27 @@ export type Ctx = {
 };
 
 // The provider always comes from the person's own memberships. The cookie only picks between them.
-export const getCtx = cache(async (): Promise<Ctx> => {
+// Works for a paused provider too. Only the export, the paused page and deleting the provider may use it.
+export const loadCtx = cache(async (): Promise<Ctx> => {
   const user = await requireUser();
   const providers = await myProviders(user.id);
   if (!providers.length) redirect("/setup");
   const wanted = (await cookies()).get(PROVIDER_COOKIE)?.value;
   const p = providers.find((x) => x.id === wanted) ?? providers[0];
-  const { roles, sample } = await tenant(p.id, async (tx) => ({
+  const { roles, sample, access } = await tenant(p.id, async (tx) => ({
     roles: (await tx.membership.findMany({ where: { userId: user.id, providerId: p.id }, select: { role: true } })).map((m) => m.role),
     sample: (await tx.provider.findUniqueOrThrow({ where: { id: p.id }, select: { sample: true } })).sample,
+    access: (await tx.$queryRaw<{ status: string; trial_ends: string | null }[]>`SELECT * FROM provider_access(${p.id}::uuid)`)[0],
   }));
   const isOwner = roles.includes("OWNER");
-  return { user, providerId: p.id, providerName: p.name, providers, sample, roles, isOwner, isAdmin: isOwner || roles.includes("ADMIN"), run: (fn, t) => tenant(p.id, fn, t) };
+  return { user, providerId: p.id, providerName: p.name, providers, paused: ["PAUSED", "ENDED"].includes(access?.status), trialEnds: access?.status === "TRIAL" ? access.trial_ends : null, sample, roles, isOwner, isAdmin: isOwner || roles.includes("ADMIN"), run: (fn, t) => tenant(p.id, fn, t) };
 });
+
+export async function getCtx() {
+  const ctx = await loadCtx();
+  if (ctx.paused) redirect("/paused");
+  return ctx;
+}
 
 export async function adminCtx() {
   const ctx = await getCtx();

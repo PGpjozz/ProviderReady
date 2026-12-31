@@ -1,0 +1,24 @@
+import { notFound } from "next/navigation";
+import { Desk } from "@/components/customers";
+import { ActionForm } from "@/components/ui";
+import { nice, todayInSA } from "@/core/calendar";
+import { nextPaidUntil, rand, standing, whatsApp } from "@/core/customers";
+import { addPayment, deletePayment, saveCustomer, setAccess } from "@/server/customers";
+import { platformCtx, usage } from "@/server/platform";
+export const metadata = { title: "Customer" };
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params, { user, run } = await platformCtx(), today = todayInSA();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const { c, used, payments } = await run(async (tx) => ({ c: await tx.customer.findUnique({ where: { id } }), used: await usage(tx, user.id), payments: await tx.payment.findMany({ where: { customerId: id }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] }) }));
+  if (!c) notFound();
+  const u = used.find((x) => x.provider === c.providerId), at = standing(c, today), name = u?.name ?? c.name, wa = whatsApp(c.phone), hidden = <input type="hidden" name="id" value={c.id} />, paused = c.status === "PAUSED";
+  return <Desk back><div className="row"><div><h1>{name}</h1><p className="soft">Joined {nice(todayInSA(c.createdAt))}</p></div><span className={`tag ${at.tone}`}>{at.label}</span></div>
+    {u && <section className="stats" aria-label="Use"><div><b>{u.learners}</b><span>{u.learners === 1 ? "learner" : "learners"}</span></div><div><b>{u.groups}</b><span>{u.groups === 1 ? "group" : "groups"}</span></div><div><b>{u.staff}</b><span>staff</span></div><div><b>{u.files}</b><span>QCTO files built</span></div></section>}
+    {c.status === "ENDED" ? <section className="card"><p>This provider deleted its records. Only its name and payments are kept.</p></section> : <div className="two"><div className="stack">
+      <section className="card"><h2>Record a payment</h2><ActionForm action={addPayment} button="Save payment" reset>{hidden}<div className="fields"><label>Amount in rand<input name="amount" type="number" min={1} max={1000000} step={1} required defaultValue={c.price ?? ""} /></label><label>Date received<input name="date" type="date" required max={today} defaultValue={today} /></label><label>Paid until<input name="paidUntil" type="date" required defaultValue={nextPaidUntil(c.paidUntil, today)} /></label><label>Reference<input name="reference" maxLength={100} placeholder="From your bank statement" /></label></div></ActionForm></section>
+      <section className="card"><h2>Details</h2><ActionForm action={saveCustomer} button="Save details">{hidden}<div className="fields"><label>Price a month, in rand<input name="price" type="number" min={0} max={1000000} step={1} defaultValue={c.price ?? ""} /></label><label>Free trial ends<input name="trialEnds" type="date" defaultValue={c.trialEnds ?? ""} /></label><label>Contact person<input name="contactName" maxLength={100} defaultValue={c.contactName} /></label><label>Phone<input name="phone" type="tel" maxLength={30} defaultValue={c.phone} /></label></div><label>Private notes, only you see these<textarea name="notes" maxLength={2000} defaultValue={c.notes} /></label></ActionForm></section></div>
+      <div className="stack"><section className="card"><h2>Contact</h2>{u?.owners.map((o) => <p key={o.email}><b>{o.name}</b><br /><a href={`mailto:${o.email}`}>{o.email}</a></p>)}{wa ? <div><a className="btn" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}`}>Message on WhatsApp</a></div> : <p className="small soft">Add a phone number under Details to message them on WhatsApp.</p>}<p className="small soft">{u?.last_used ? `Last used ${nice(todayInSA(u.last_used))}. ` : "Not used yet. "}You can’t open their learner records from here.</p></section>
+        <section className="card"><h2>Access</h2><p>{paused ? "Their staff can’t work in the app. The owner can still download the records." : "Their staff can use the app."}</p><ActionForm action={setAccess} second button={paused ? "Turn access on again" : "Pause access"} confirm={paused ? undefined : `Stop everyone at ${name} from using the app? Nothing is deleted, and you can turn it on again.`}>{hidden}<input type="hidden" name="to" value={paused ? "on" : "off"} /></ActionForm></section></div></div>}
+    <section className="card"><h2>Payments</h2>{payments.length ? <ul className="list">{payments.map((p) => <li key={p.id} className="row"><div><b>{rand(p.amount)}</b> on {nice(p.date)}<p className="small soft">Paid until {nice(p.paidUntil)}{p.reference && `, ${p.reference}`}</p></div>{c.status !== "ENDED" && <ActionForm action={deletePayment} button="Delete" plain className="" confirm={`Delete this payment of ${rand(p.amount)}?`}><input type="hidden" name="id" value={p.id} /></ActionForm>}</li>)}</ul> : <p>No payments yet.</p>}</section>
+  </Desk>;
+}

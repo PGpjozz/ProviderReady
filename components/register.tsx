@@ -14,7 +14,7 @@ export async function sendQueue(providerId: string) {
   let sent = 0;
   for (const p of queue(providerId)) {
     try {
-      const r = await fetch("/api/registers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p) });
+      const r = await fetch("/api/registers", { method: "POST", redirect: "manual", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p) });
       if (r.ok) { localStorage.removeItem(PREFIX + p.clientId); sent++; } else {
         const error = r.status === 401 ? "Sign in again to send this register." : ((await r.json().catch(() => null))?.error ?? "The server had a problem. It will try again.");
         localStorage.setItem(PREFIX + p.clientId, JSON.stringify({ ...p, error }));
