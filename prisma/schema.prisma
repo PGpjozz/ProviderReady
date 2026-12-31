@@ -51,6 +51,10 @@ model User {
   name          String
   emailVerified Boolean      @default(false)
   image         String?
+  twoFactorEnabled Boolean   @default(false)
+  termsVersion  String?
+  termsAcceptedAt DateTime?
+  twoFactors    TwoFactor[]
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @default(now()) @updatedAt
   memberships   Membership[]
@@ -85,6 +89,20 @@ model Account {
   password              String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @default(now()) @updatedAt
+}
+
+model TwoFactor {
+  id                      String    @id @default(uuid()) @db.Uuid
+  userId                  String    @db.Uuid
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secret                  String
+  backupCodes             String
+  verified                Boolean   @default(true)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime?
+
+  @@index([userId])
+  @@index([secret])
 }
 
 model Verification {

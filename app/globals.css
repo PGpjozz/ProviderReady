@@ -88,3 +88,5 @@ details > summary { min-height: 40px; }
 @media print { .side, .nav { display: none; } }
 .links a b { font-weight: 650; } .tag { background: #e3ebe9; }
 .tag.bad { background: var(--redbg); } .tag.good { background: var(--greenbg); } .tag.wait { background: var(--amberbg); }
+.codes { font: 600 1rem/1.7 ui-monospace, monospace; columns: 2; margin: 0; white-space: pre-wrap; } .key { overflow-wrap: anywhere; font-weight: 650; }
+.paper { max-width: 680px; margin: 0 auto; display: grid; gap: .85rem; } .paper h2 { margin-top: .75rem; } .paper ul { padding-left: 1.2rem; margin: 0; display: grid; gap: .35rem; list-style: disc; }

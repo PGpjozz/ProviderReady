@@ -1,14 +1,15 @@
 "use server";
 import type { Role, SubmissionStatus } from "@prisma/client";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { dueDate, todayInSA } from "../core/calendar";
 import { FIELDS, RULES, blankLearner, checkGroup, checkGroupInfo, fieldOf, qctoFileName, realDate, rowFor, type FieldKey, type Learner } from "../core/qcto";
 import { parseModules } from "../core/modules";
 import { DOCS, docType } from "../core/readiness";
-import { appUrlBase } from "./auth";
-import { PROVIDER_COOKIE, audit, getCtx, groupRoles, hash, myProviders, newToken, requireUser, type Ctx } from "./ctx";
+import { TERMS_VERSION } from "../core/terms";
+import { appUrlBase, auth } from "./auth";
+import { PROVIDER_COOKIE, audit, getCtx, getUser, groupRoles, hash, myProviders, newToken, requireUser, type Ctx } from "./ctx";
 import { db, tenant, type Tx } from "./db";
 import { emailOn, sendEmail } from "./email";
 import { buildEnrolmentFile, findHeadings, loadBook } from "./excel";
@@ -214,6 +215,41 @@ export async function deleteSample(_: Result): Promise<Result> {
   await db.$queryRaw`SELECT delete_sample_provider(${ctx.providerId}::uuid, ${ctx.user.id}::uuid)`;
   (await cookies()).delete(PROVIDER_COOKIE);
   redirect("/");
+}
+
+// Asks for the password again before something that can't be undone.
+async function passwordOk(f: FormData) {
+  const password = f.get("password");
+  if (typeof password !== "string" || !password) return false;
+  return auth.api.verifyPassword({ body: { password }, headers: await headers() }).then(() => true, () => false);
+}
+
+export async function deleteProvider(_: Result, f: FormData): Promise<Result> {
+  const ctx = await getCtx();
+  if (ctx.sample || !ctx.isOwner) return NO;
+  if (text(f, "name") !== ctx.providerName) return { error: "The name does not match. Type it exactly as shown." };
+  if (!(await passwordOk(f))) return { error: "The password is not correct." };
+  const [{ done }] = await db.$queryRaw<{ done: boolean }[]>`SELECT delete_provider(${ctx.providerId}::uuid, ${ctx.user.id}::uuid) AS done`;
+  if (!done) return NO;
+  (await cookies()).delete(PROVIDER_COOKIE);
+  redirect("/");
+}
+
+// ---- Your account ----
+export async function agreeToTerms(_: Result, f: FormData): Promise<Result> {
+  const user = (await getUser()) ?? redirect("/sign-in");
+  if (f.get("agree") !== "on") return { error: "Tick the box to go on." };
+  await db.user.update({ where: { id: user.id }, data: { termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() } });
+  redirect("/");
+}
+
+export async function deleteAccount(_: Result, f: FormData): Promise<Result> {
+  const user = (await getUser()) ?? redirect("/sign-in");
+  if (!(await passwordOk(f))) return { error: "The password is not correct." };
+  const [{ done }] = await db.$queryRaw<{ done: boolean }[]>`SELECT delete_account(${user.id}::uuid) AS done`;
+  if (!done) return { error: "You are the only owner of a provider. Delete that provider, or invite another owner, first." };
+  (await cookies()).delete(PROVIDER_COOKIE);
+  redirect("/sign-in");
 }
 
 // ---- Staff ----

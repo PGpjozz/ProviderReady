@@ -4,6 +4,7 @@ import type { Role } from "@prisma/client";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
+import { TERMS_VERSION } from "../core/terms";
 import { auth } from "./auth";
 import { db, tenant, type Tx } from "./db";
 
@@ -13,13 +14,17 @@ export const newToken = () => randomBytes(32).toString("base64url");
 
 export const getUser = cache(async () => {
   const s = await auth.api.getSession({ headers: await headers() });
-  return s ? { id: s.user.id, name: s.user.name, email: s.user.email } : null;
+  return s ? { id: s.user.id, name: s.user.name, email: s.user.email, twoStep: !!s.user.twoFactorEnabled, agreed: s.user.termsVersion === TERMS_VERSION } : null;
 });
-export const requireUser = async () => (await getUser()) ?? redirect("/sign-in");
+export async function requireUser() {
+  const user = (await getUser()) ?? redirect("/sign-in");
+  if (!user.agreed) redirect("/agree"); // New or changed terms
+  return user;
+}
 export const myProviders = (userId: string) => db.$queryRaw<{ id: string; name: string }[]>`SELECT id, name FROM my_providers(${userId}::uuid)`;
 
 export type Ctx = {
-  user: { id: string; name: string; email: string };
+  user: { id: string; name: string; email: string; twoStep: boolean };
   providerId: string;
   providerName: string;
   providers: { id: string; name: string }[];

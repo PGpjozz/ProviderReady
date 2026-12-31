@@ -24,7 +24,7 @@ async function person(name, email, next = "/") {
   p.on("pageerror", (e) => problems.push(`${name}: ${e.message}`));
   p.on("console", (m) => { if (m.type() === "error" && !/ERR_INTERNET_DISCONNECTED|status of (40[0-9]|429)/.test(m.text())) problems.push(`${name}: ${m.text()}`); });
   await p.goto(`${URL_}/sign-up?next=${encodeURIComponent(next)}`);
-  await p.fill("[name=name]", name); await p.fill("[name=email]", email); await p.fill("[name=password]", PASS);
+  await p.fill("[name=name]", name); await p.fill("[name=email]", email); await p.fill("[name=password]", PASS); await p.check("[name=agree]");
   await p.click("button.main"); await p.waitForURL((u) => !u.pathname.startsWith("/sign-up"));
  
   return { c, p, get: (path, o) => c.request.get(URL_ + path, { maxRedirects: 0, ...o }) };
